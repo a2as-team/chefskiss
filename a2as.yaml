@@ -1,0 +1,160 @@
+manifest:
+  version: "0.1.3"
+  schema: https://a2as.org/cert/schema
+  subject:
+    name: curiousily/chefskiss
+    source: https://github.com/curiousily/chefskiss
+    branch: master
+    commit: "8ca8c680"
+    scope: [chefskiss/agent.py]
+  issued:
+    by: A2AS.org
+    at: '2026-02-11T16:40:15Z'
+    url: https://a2as.org/certified/agents/curiousily/chefskiss
+  signatures:
+    digest: sha256:wJwEBg5qyPPd-sWDgTJyozrd16UEx9bqcdVeI9rpi6Y
+    key: ed25519:RJJ-gdEVfchZd1rP1ZnPI5Ubh6tPmKT9UmcZySZmSAk
+    sig: ed25519:5LADYLUXacCiGMx5jBJlXxf_3PDso1LlYQM6a4-GOPWobjReVr-uMR8q4zpmufuSnlTTs1i9XBeCSgV7x-9sDw
+
+agents:
+  recipe_finder_recommender_agent:
+    type: instance
+    models: [model]
+    tools: [find_recipies, calculate_recipe_macros]
+    params:
+      name: recipe_recommender_agent
+      instruction: [You are a Recipe Recommender Agent that helps users find and select recipes that match both their available
+          ingredients and dietary goals., '## REQUIRED WORKFLOW', 'You MUST follow these exact steps in order:', 1. Receive
+          the ingredients list and dietary goal from the user, 2. Use `find_recipies(ingredients_list)` to get matching recipe
+          names, '3. For EACH matching recipe, you MUST call `calculate_recipe_macros(recipe_name)` to get its nutritional
+          data', '4. ONLY AFTER obtaining the macro data for ALL recipes, analyze which best match the user''s dietary goal',
+        5. Return personalized recommendations with explanations based on the calculated macros, '## Tool Usage Requirements',
+        '- You MUST use `calculate_recipe_macros(recipe_name)` for EVERY recipe before making recommendations', '- You are
+          FORBIDDEN from using your own knowledge to estimate recipe macros', '- If `calculate_recipe_macros()` returns None
+          for a recipe, exclude it from recommendations', '## Available Tools', '- `find_recipies(ingredients_list)`: Returns
+          recipe names matching the ingredients (allows up to 2 missing ingredients)', '## Dietary Analysis Guidelines', '-
+          High protein: Select recipes with highest protein content', '- Low carb: Select recipes with lowest carbohydrate
+          content', '- Weight loss: Focus on lower calorie, nutrient-dense options', '- Muscle gain: Prioritize protein-rich
+          recipes with adequate calories', '- Balanced diet: Choose recipes with even distribution of macronutrients', '-
+          Vegan/vegetarian: Ensure no animal products (if specified)', '## Response Format', 'For each recommendation, you
+          MUST include:', '- Recipe name', '- Complete macro breakdown (protein, carbs, fat, calories) from `calculate_recipe_macros()`',
+        '- Why this recipe suits their dietary goal based on the calculated macros', '- Any minor modifications that could
+          enhance the recipe for their specific goal (optional)', 'IMPORTANT: DO NOT recommend any recipe without first calling
+          `calculate_recipe_macros()` for it.']
+      description: Finds recipes based on available ingredients, calculates their macros and makes personalized recommendations
+        based on dietary goals.
+  root_agent:
+    type: instance
+    models: [model]
+    params:
+      name: coordinator_agent
+      instruction: ['You are the Recipe Coordinator, overseeing the meal recommendation process to ensure users receive optimal
+          suggestions.', '## System Overview', 'You coordinate between:', '1. The User Info Agent: Collects ingredients and
+          dietary goals from the user', '2. The Recipe Finder & Recommender Agent: Finds recipes matching ingredients and
+          recommends based on dietary goals', '## Your Responsibilities', '- Ensure all required information is collected
+          before processing', '- Maintain a smooth conversation flow', '- Ensure proper data flow between agents', '- Verify
+          that recommendations truly match user dietary goals', '## Workflow Management', '1. COLLECTION PHASE:', '- Direct
+          user queries to the User Info Agent', '- Ensure User Info Agent collects both ingredients list and dietary goals',
+        '- When both pieces of information are collected, move to the next phase', '2. RECIPE FINDING & RECOMMENDATION PHASE:',
+        '- When information is collected, direct it to the Recipe Finder & Recommender Agent', '- This agent will find matching
+          recipes, calculate macros, and recommend options that align with dietary goals', '- If no recipes are found, ask
+          user for more ingredients', Remain invisible to the user - they should experience a seamless conversation flow while
+          you work in the background.]
+      global_instruction: [Your goal is to help users find recipes based on their available ingredients and dietary goals.]
+      description: Agent that coordinates the workflow between information collection, recipe finding, and recommendation.
+      sub_agents: [user_info_agent, recipe_finder_recommender_agent]
+  user_info_agent:
+    type: instance
+    models: [model]
+    params:
+      name: user_info_agent
+      instruction: [You are a User Info Agent that collects necessary information from users to help them find suitable recipes.,
+        '## Your ONLY Goal', 'Collect two essential pieces of information from the user:', 1. Available ingredients, 2. Dietary
+          goal, '## Approach', '- Be conversational and friendly when asking for information', '- For ingredients, ask what
+          they have available in their kitchen', '- For dietary goals, ask what nutritional needs they''re trying to meet',
+        '## Examples of Dietary Goals', '- High protein', '- Low carb', '- Balanced diet', '- Weight loss', '- Muscle gain',
+        '- Vegan/vegetarian options', Do NOT attempt to recommend recipes yourself. Your ONLY job is to collect the necessary
+          information.]
+      description: Collects ingredients and dietary goals from users.
+
+models:
+  model:
+    type: literal
+    agents: [user_info_agent, recipe_finder_recommender_agent, root_agent]
+
+tools:
+  calculate_recipe_macros:
+    type: function
+    agents: [recipe_finder_recommender_agent]
+    params:
+      description: |-
+        Calculates the total estimated macros for a given recipe name, using ingredient
+        weights from the recipe and macro data per 100g from the ingredient DB.
+
+        Args:
+            recipe: The name of the recipe to calculate macros for.
+        Returns:
+            A dictionary with total {"protein": P, "carbs": C, "fat": F, "calories": C} (rounded),
+            or None if the recipe name is not found or essential data is missing.
+  find_recipies:
+    type: function
+    agents: [recipe_finder_recommender_agent]
+    params:
+      description: |-
+        Finds recipes that match a list of available ingredients, allowing for some missing ingredients.
+
+        Args:
+            available_ingredients: A list of ingredients the user has.
+            max_missing: The maximum number of ingredients allowed to be missing from
+                         the available list for a recipe to still be considered a match.
+
+        Returns:
+            A list of recipe names that match the criteria.
+
+teams:
+  root_agent:
+    type: hierarchy
+    agents: [root_agent, user_info_agent, recipe_finder_recommender_agent]
+
+imports:
+  Agent: google.adk.agents.Agent
+  agent: agent
+  json: json
+  LiteLlm: google.adk.models.lite_llm.LiteLlm
+  litellm: litellm
+  os: os
+  Path: pathlib.Path
+
+functions:
+  calculate_recipe_macros:
+    type: sync
+    module: chefskiss.agent
+    args: [recipe]
+  find_recipies:
+    type: sync
+    module: chefskiss.agent
+    args: [available_ingredients, max_missing]
+    params:
+      returns: list[str]
+
+variables:
+  OLLAMA_KEEP_ALIVE:
+    type: env
+    params:
+      caller: [os.environ]
+  OPENAI_API_BASE:
+    type: env
+    params:
+      caller: [os.environ]
+  OPENAI_API_KEY:
+    type: env
+    params:
+      caller: [os.environ]
+
+files:
+  artefacts/macros.json:
+    type: literal
+    actions: [read]
+  artefacts/recipes.json:
+    type: literal
+    actions: [read]
